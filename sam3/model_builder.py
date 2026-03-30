@@ -1079,6 +1079,10 @@ def build_sam3_multiplex_video_predictor(
     session_expiration_sec: int = 1200,
     default_output_prob_thresh: float = 0.5,
     async_loading_frames: bool = True,
+    # Detection / tracking thresholds (forwarded to Sam3MultiplexTrackingWithInteractivity)
+    new_det_thresh: float = 0.65,
+    hotstart_delay: int = 15,
+    score_threshold_detection: float = 0.4,
 ):
     """
     Build a fully-initialized Sam3MultiplexVideoPredictor.
@@ -1166,12 +1170,12 @@ def build_sam3_multiplex_video_predictor(
     demo_model = Sam3MultiplexTrackingWithInteractivity(
         tracker=sam2_predictor,
         detector=detector,
-        score_threshold_detection=0.4,
+        score_threshold_detection=score_threshold_detection,
         det_nms_thresh=0.1,
         det_nms_use_iom=True,
         assoc_iou_thresh=0.1,
-        new_det_thresh=0.65,
-        hotstart_delay=15,
+        new_det_thresh=new_det_thresh,
+        hotstart_delay=hotstart_delay,
         hotstart_unmatch_thresh=8,
         hotstart_dup_thresh=8,
         suppress_unmatched_only_within_hotstart=False,
