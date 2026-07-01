@@ -10,6 +10,7 @@ Subclasses only need to override methods where their behavior differs.
 """
 
 import gc
+import inspect
 import time
 import uuid
 from typing import Dict, List, Optional
@@ -133,6 +134,20 @@ class Sam3BasePredictor:
             init_kwargs["async_loading_frames"] = self.async_loading_frames
         if hasattr(self, "video_loader_type"):
             init_kwargs["video_loader_type"] = self.video_loader_type
+        # Different model variants expose different init_state signatures (e.g. the
+        # multiplex model does not accept offload_state_to_cpu / video_loader_type),
+        # so only forward the kwargs the target init_state actually declares.
+        init_signature = inspect.signature(self.model.init_state)
+        accepts_var_kwargs = any(
+            p.kind == inspect.Parameter.VAR_KEYWORD
+            for p in init_signature.parameters.values()
+        )
+        if not accepts_var_kwargs:
+            init_kwargs = {
+                k: v
+                for k, v in init_kwargs.items()
+                if k in init_signature.parameters
+            }
         inference_state = self.model.init_state(**init_kwargs)
 
         if not session_id:

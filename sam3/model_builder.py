@@ -3,9 +3,9 @@
 # pyre-unsafe
 
 import os
+from importlib.resources import as_file, files
 from typing import Optional
 
-import pkg_resources
 import torch
 import torch.nn as nn
 from huggingface_hub import hf_hub_download
@@ -596,9 +596,10 @@ def build_sam3_image_model(
         A SAM3 image model
     """
     if bpe_path is None:
-        bpe_path = pkg_resources.resource_filename(
-            "sam3", "assets/bpe_simple_vocab_16e6.txt.gz"
-        )
+        with as_file(
+            files("sam3").joinpath("assets/bpe_simple_vocab_16e6.txt.gz")
+        ) as _bpe_file:
+            bpe_path = str(_bpe_file)
 
     # Create visual components
     compile_mode = "default" if compile else None
@@ -695,9 +696,10 @@ def build_sam3_video_model(
         Sam3VideoInferenceWithInstanceInteractivity: The instantiated dense tracking model
     """
     if bpe_path is None:
-        bpe_path = pkg_resources.resource_filename(
-            "sam3", "assets/bpe_simple_vocab_16e6.txt.gz"
-        )
+        with as_file(
+            files("sam3").joinpath("assets/bpe_simple_vocab_16e6.txt.gz")
+        ) as _bpe_file:
+            bpe_path = str(_bpe_file)
 
     # Build Tracker module
     tracker = build_tracker(apply_temporal_disambiguation=apply_temporal_disambiguation)
@@ -1067,12 +1069,29 @@ def build_sam3_multiplex_video_model(
     return model
 
 
+def _fa3_is_supported() -> bool:
+    """Whether this repo's FlashAttention-3 path can run on the current GPU.
+
+    The FA3 kernels here (see sam3/perflib/fa3.py) cast inputs to float8_e4m3fn,
+    which is only supported on Hopper (sm90+) GPUs; on Ampere/Ada it raises at
+    runtime. Also requires the flash_attn_interface package to be importable.
+    """
+    if not torch.cuda.is_available():
+        return False
+    try:
+        import flash_attn_interface  # noqa: F401
+    except Exception:
+        return False
+    major, _ = torch.cuda.get_device_capability()
+    return major >= 9
+
+
 def build_sam3_multiplex_video_predictor(
     checkpoint_path: Optional[str] = None,
     bpe_path: Optional[str] = None,
     max_num_objects: int = 16,
     multiplex_count: int = 16,
-    use_fa3: bool = True,
+    use_fa3: Optional[bool] = None,
     use_rope_real: bool = True,
     compile: bool = False,
     warm_up: bool = False,
@@ -1109,9 +1128,18 @@ def build_sam3_multiplex_video_predictor(
         Sam3MultiplexVideoPredictor: The fully-initialized predictor
     """
     if bpe_path is None:
-        bpe_path = pkg_resources.resource_filename(
-            "sam3", "assets/bpe_simple_vocab_16e6.txt.gz"
-        )
+        with as_file(
+            files("sam3").joinpath("assets/bpe_simple_vocab_16e6.txt.gz")
+        ) as _bpe_file:
+            bpe_path = str(_bpe_file)
+
+    if use_fa3 is None:
+        use_fa3 = _fa3_is_supported()
+        if not use_fa3:
+            print(
+                "FlashAttention-3 (FP8) is not supported on this GPU; "
+                "falling back to scaled_dot_product_attention."
+            )
 
     from sam3.model.sam3_multiplex_base import Sam3MultiplexPredictorWrapper
     from sam3.model.sam3_multiplex_detector import Sam3MultiplexDetector
